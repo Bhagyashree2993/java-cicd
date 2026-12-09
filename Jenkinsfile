@@ -80,14 +80,18 @@ pipeline {
         stage('SonarQube Analysis') {
             when { not { environment name: 'SKIP_PIPELINE', value: 'true' } }
             steps {
-                withSonarQubeEnv('sonarqube') {
-                    // The given pom.xml points sonar.host.url at localhost:9000; inside Jenkins the
-                    // server is the one configured in withSonarQubeEnv, so override it here.
-                    sh '''mvn -B sonar:sonar \
-                          -Dsonar.host.url=${SONAR_HOST_URL} \
-                          -Dsonar.projectKey=habit-tracker-app \
-                          -Dsonar.projectName="Habit Tracker (HabitApp)" \
-                          -Dsonar.projectVersion=${IMAGE_TAG}'''
+                // retry once and allow 5 min per request: SonarQube can be slow on a busy machine
+                retry(2) {
+                    withSonarQubeEnv('sonarqube') {
+                        // The given pom.xml points sonar.host.url at localhost:9000; inside Jenkins the
+                        // server is the one configured in withSonarQubeEnv, so override it here.
+                        sh '''mvn -B sonar:sonar \
+                              -Dsonar.host.url=${SONAR_HOST_URL} \
+                              -Dsonar.ws.timeout=300 \
+                              -Dsonar.projectKey=habit-tracker-app \
+                              -Dsonar.projectName="Habit Tracker (HabitApp)" \
+                              -Dsonar.projectVersion=${IMAGE_TAG}'''
+                    }
                 }
             }
         }
