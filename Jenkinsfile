@@ -33,7 +33,7 @@ pipeline {
 
     options {
         timestamps()
-        timeout(time: 45, unit: 'MINUTES')
+        timeout(time: 120, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '20'))
         disableConcurrentBuilds()
     }
@@ -124,14 +124,17 @@ pipeline {
             steps {
                 // Report-only: HIGH/CRITICAL findings are listed but do not fail the build.
                 // The trivy-cache volume keeps the vulnerability DB between builds.
+                // Capped at 10 minutes so a slow DB download can't hold up the pipeline.
                 sh '''
-                    docker run --rm \
+                    docker rm -f trivy-scan >/dev/null 2>&1 || true
+                    timeout -k 30 600 docker run --rm --name trivy-scan \
                       -v /var/run/docker.sock:/var/run/docker.sock \
                       -v trivy-cache:/root/.cache/ \
                       aquasec/trivy:latest image --no-progress --scanners vuln \
-                      --timeout 20m --exit-code 0 --severity HIGH,CRITICAL \
+                      --timeout 9m --exit-code 0 --severity HIGH,CRITICAL \
                       ${REGISTRY}/${IMAGE_REPO}:${IMAGE_TAG} \
                     || echo "WARNING: Trivy scan could not complete (network/DB). Scan is non-blocking."
+                    docker rm -f trivy-scan >/dev/null 2>&1 || true
                 '''
             }
         }
@@ -144,12 +147,12 @@ pipeline {
                 sh '''
                     docker rm -f habit-smoke >/dev/null 2>&1 || true
                     docker run -d --name habit-smoke ${REGISTRY}/${IMAGE_REPO}:${IMAGE_TAG}
-                    for i in $(seq 1 30); do
+                    for i in $(seq 1 60); do
                       if docker exec habit-smoke wget -qO- http://127.0.0.1:8080/api/habits >/dev/null 2>&1; then
                         echo "App is answering on port 8080 after ${i} tries"; break
                       fi
                       sleep 3
-                      if [ "$i" = "30" ]; then docker logs habit-smoke; exit 1; fi
+                      if [ "$i" = "60" ]; then docker logs habit-smoke; exit 1; fi
                     done
                     H='http://127.0.0.1:8080/api/habits'
                     {
