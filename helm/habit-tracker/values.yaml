@@ -6,7 +6,7 @@ replicaCount: 2
 
 image:
   repository: docker.io/guvibhagyashreekhandare/habit-tracker
-  tag: "1.0.0-5-bfb766f"
+  tag: "0.0.1-SNAPSHOT-15-c8e9e5c"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
